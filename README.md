@@ -205,9 +205,8 @@ named **`ritmo`** from `SUPABASE_SECRET_KEYS` (`supabase/functions/_shared/secre
 
 > **Warning.** After the old `default` secret key was deleted (step E1 of prana-docs
 > `engineering/platform/plans/2026-11-26-s40-secret-key-move.md`), never deploy or revert
-> `supabase/functions` to a commit before `<merge SHA>`: older code reads `SUPABASE_SERVICE_ROLE_KEY`,
-> which no longer points at a live key. (`<merge SHA>` is this change's merge commit, filled in when it
-> merges.)
+> `supabase/functions` to a commit before `1bfd4c2` (the merge of PR #3, 2026-12-01): older code reads
+> `SUPABASE_SERVICE_ROLE_KEY`, which no longer points at a live key.
 
 **The two cron functions** (`scheduled-publisher`, `refresh-all-tokens`) are started only by pg_cron.
 The gateway's JWT check stays **on** for them. Each cron request carries two things:
