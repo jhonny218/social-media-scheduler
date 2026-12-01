@@ -192,6 +192,12 @@ Deploy required functions used by the app, including:
 - `upload-media`
 - `delete-media`
 
+**Instagram's AI label.** A post whose `is_ai_generated` column is true (migration 009; Prana Studio sets it
+on AI-video Reels) is sent to Instagram with `is_ai_generated=true` by both `publish-post-now` and
+`scheduled-publisher`, on Reels and single image or video posts (never on carousel children), so Instagram
+shows its "AI info" label. Once true the flag stays true: a trigger refuses to clear it, and the app never
+sends `false`. Apply migration 009 and deploy those two functions together.
+
 **Deploys.** By hand, one function at a time, from the repo root:
 `supabase functions deploy <name> --project-ref pswesunrhujmyvxztsam`. The Supabase GitHub integration is
 not connected, so merging to `main` deploys nothing. `supabase/config.toml` sets `verify_jwt` for every

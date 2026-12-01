@@ -13,6 +13,9 @@ vi.mock('../config/supabase', () => ({
       calls.push(call);
       const q = {
         update(p: unknown) { call.op = 'update'; call.payload = p; return q; },
+        insert(p: unknown) { call.op = 'insert'; call.payload = p; return q; },
+        neq(k: string, v: unknown) { call.filters.push(['neq', k, v]); return q; },
+        single() { return q; },
         select(c: string) { call.columns = c; return q; },
         eq(k: string, v: unknown) { call.filters.push(['eq', k, v]); return q; },
         gt(k: string, v: unknown) { call.filters.push(['gt', k, v]); return q; },
@@ -27,7 +30,7 @@ vi.mock('../config/supabase', () => ({
 }));
 vi.mock('../config/bunny', () => ({ getCdnUrl: (p: string) => p }));
 
-import { PostsService } from './posts.service';
+import { PostsService, dbRowToPost } from './posts.service';
 
 const NOW = new Date('2026-11-23T15:00:00Z');
 
@@ -76,5 +79,56 @@ describe('PostsService.scheduleDraft', () => {
   it('passes on a database error', async () => {
     answers = [{ data: null, error: { message: 'boom' } }];
     await expect(new PostsService('u1').scheduleDraft('p1')).rejects.toThrow('Failed to schedule post: boom');
+  });
+});
+
+describe("Instagram's AI label", () => {
+  beforeEach(() => { calls.length = 0; answers = []; });
+
+  it('the row mapper maps is_ai_generated to isAiGenerated', () => {
+    expect(dbRowToPost({ id: 'p1', is_ai_generated: true }).isAiGenerated).toBe(true);
+    expect(dbRowToPost({ id: 'p2', is_ai_generated: false }).isAiGenerated).toBe(false);
+  });
+
+  it('createPost inserts is_ai_generated: true when the flag is set', async () => {
+    answers = [{ data: { id: 'new' }, error: null }];
+    await new PostsService('u1').createPost({
+      platform: 'instagram',
+      accountId: 'a1',
+      postType: 'reel',
+      caption: 'hi',
+      media: [],
+      scheduledTime: new Date('2026-12-24T15:00:00Z'),
+      publishMethod: 'auto',
+      isAiGenerated: true,
+    } as Parameters<PostsService['createPost']>[0], 'ig1');
+    expect(calls[0].op).toBe('insert');
+    expect(calls[0].payload).toMatchObject({ is_ai_generated: true });
+  });
+
+  it('createPost leaves the key out when the flag is not set', async () => {
+    answers = [{ data: { id: 'new' }, error: null }];
+    await new PostsService('u1').createPost({
+      platform: 'instagram',
+      accountId: 'a1',
+      postType: 'feed',
+      media: [],
+      scheduledTime: new Date('2026-12-24T15:00:00Z'),
+      publishMethod: 'auto',
+    } as Parameters<PostsService['createPost']>[0], 'ig1');
+    expect(calls[0].payload).not.toHaveProperty('is_ai_generated');
+  });
+
+  it('updatePost never sends is_ai_generated: false', async () => {
+    answers = [{ data: [{ id: 'p1' }], error: null }];
+    await new PostsService('u1').updatePost('p1', { isAiGenerated: false });
+    expect(calls[0].op).toBe('update');
+    expect(calls[0].payload).not.toHaveProperty('is_ai_generated');
+  });
+
+  it('updatePost sends is_ai_generated: true when the flag is set', async () => {
+    answers = [{ data: [{ id: 'p1' }], error: null }];
+    await new PostsService('u1').updatePost('p1', { isAiGenerated: true });
+    expect(calls[0].payload).toMatchObject({ is_ai_generated: true });
   });
 });

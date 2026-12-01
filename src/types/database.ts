@@ -109,6 +109,7 @@ export interface Database {
           published_at: string | null
           first_comment: string | null
           error_message: string | null
+          is_ai_generated: boolean
           created_at: string
           updated_at: string
         }
@@ -129,6 +130,7 @@ export interface Database {
           published_at?: string | null
           first_comment?: string | null
           error_message?: string | null
+          is_ai_generated?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -149,6 +151,7 @@ export interface Database {
           published_at?: string | null
           first_comment?: string | null
           error_message?: string | null
+          is_ai_generated?: boolean
           created_at?: string
           updated_at?: string
         }

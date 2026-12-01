@@ -29,6 +29,7 @@ import {
   Instagram as InstagramIcon,
   Facebook as FacebookIcon,
   Pinterest as PinterestIcon,
+  AutoAwesome as AiIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { ScheduledPost, PostStatus, PostType } from '../../types';
@@ -144,6 +145,11 @@ const PostDetailsModal: React.FC<PostDetailsModalProps> = ({
               '& .MuiChip-icon': { color: 'white' },
             }}
           />
+          {post.isAiGenerated && (
+            <Tooltip title="Instagram will show its AI info label on this post">
+              <Chip icon={<AiIcon />} label="Made with AI" size="small" variant="outlined" color="secondary" />
+            </Tooltip>
+          )}
         </Box>
         <IconButton onClick={onClose} size="small">
           <CloseIcon />

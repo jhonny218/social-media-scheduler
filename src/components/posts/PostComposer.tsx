@@ -82,7 +82,9 @@ interface PostComposerProps {
   open: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  initialData?: Partial<PostFormData>;
+  // isAiGenerated is not a form field: the composer can't set or clear it, only carry it
+  // from the post being edited or duplicated, so Instagram still shows its AI label.
+  initialData?: Partial<PostFormData> & { isAiGenerated?: boolean };
   initialMedia?: PostMedia[];
   editPostId?: string;
   initialReelCover?: { type: 'frame' | 'custom'; url?: string; storagePath?: string; timestamp?: number } | null;
@@ -98,6 +100,7 @@ const PostComposer: React.FC<PostComposerProps> = ({
   initialReelCover,
 }) => {
   const isEditing = !!editPostId;
+  const isAiGenerated = initialData?.isAiGenerated === true;
   const { user } = useAuth();
   const { accounts: instagramAccounts, loading: instagramLoading } = useInstagram();
   const { pages: facebookPages, loading: facebookLoading } = useFacebook();
@@ -631,6 +634,7 @@ const PostComposer: React.FC<PostComposerProps> = ({
           scheduledTime: data.scheduledTime,
           firstComment: data.platform === 'instagram' ? data.firstComment : undefined,
           reelCover: uploadedReelCover,
+          isAiGenerated: isAiGenerated || undefined,
           pinBoardId: data.platform === 'pinterest' ? data.pinBoardId : undefined,
           pinLink: data.platform === 'pinterest' ? data.pinLink : undefined,
           pinAltText: data.platform === 'pinterest' ? data.pinAltText : undefined,
@@ -649,6 +653,7 @@ const PostComposer: React.FC<PostComposerProps> = ({
             publishMethod: 'auto',
             firstComment: data.platform === 'instagram' ? data.firstComment : undefined,
             reelCover: uploadedReelCover,
+            isAiGenerated: isAiGenerated || undefined,
             pinBoardId: data.platform === 'pinterest' ? data.pinBoardId : undefined,
             pinLink: data.platform === 'pinterest' ? data.pinLink : undefined,
             pinAltText: data.platform === 'pinterest' ? data.pinAltText : undefined,

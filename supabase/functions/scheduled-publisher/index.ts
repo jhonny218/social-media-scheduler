@@ -61,6 +61,7 @@ interface ScheduledPost {
   pin_alt_text?: string;
   status: 'draft' | 'scheduled' | 'publishing' | 'published' | 'failed';
   updated_at: string;
+  is_ai_generated?: boolean;
 }
 
 // Supabase Edge Functions have a wall-clock execution limit (~150s by default).
@@ -243,6 +244,7 @@ async function publishPost(
           caption: post.caption || undefined,
           mediaType: 'REELS',
           coverUrl: reelCoverUrl || video.thumbnailUrl,
+          isAiGenerated: post.is_ai_generated === true,
         }
       );
 
@@ -277,6 +279,7 @@ async function publishPost(
           // surfaces it as a reel. Carousel video children still use VIDEO — do
           // not change those.
           mediaType: media.type === 'video' ? 'REELS' : undefined,
+          isAiGenerated: post.is_ai_generated === true,
         }
       );
 
