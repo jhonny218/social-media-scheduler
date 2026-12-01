@@ -44,6 +44,7 @@ interface PostRow {
   reel_cover: { type: 'frame' | 'custom'; storagePath: string; timestamp?: number } | null;
   error_message: string | null;
   is_pinned: boolean;
+  is_ai_generated?: boolean;
   pin_board_id?: string | null;
   pin_link?: string | null;
   pin_alt_text?: string | null;
@@ -121,6 +122,7 @@ const dbRowToPost = (row: PostRow): ScheduledPost => ({
   firstComment: row.first_comment || undefined,
   errorMessage: row.error_message || undefined,
   isPinned: row.is_pinned ?? false,
+  isAiGenerated: row.is_ai_generated === true,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   // Pinterest-specific fields (the details modal needs the board to allow Schedule)
@@ -289,6 +291,8 @@ export const usePosts = (options: UsePostsOptions = {}): UsePostsReturn => {
         status: 'scheduled',
         publish_method: input.publishMethod,
         first_comment: input.firstComment || null,
+        // Only ever sent as true (see posts.service.ts).
+        ...(input.isAiGenerated === true ? { is_ai_generated: true } : {}),
         created_at: now,
         updated_at: now,
       };
@@ -338,6 +342,8 @@ export const usePosts = (options: UsePostsOptions = {}): UsePostsReturn => {
       if (updates.firstComment !== undefined) updateData.first_comment = updates.firstComment;
       if (updates.postType) updateData.post_type = updates.postType;
       if (updates.isPinned !== undefined) (updateData as Record<string, unknown>).is_pinned = updates.isPinned;
+      // Never false: an AI-made post stays marked (migration 009's trigger says the same).
+      if (updates.isAiGenerated === true) updateData.is_ai_generated = true;
 
       // See posts.service.ts: rescheduling an already-published (or in-flight)
       // post leaves it advertising a date the publisher cron will never act on,

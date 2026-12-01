@@ -85,6 +85,8 @@ export async function createMediaContainer(
     mediaType?: 'IMAGE' | 'VIDEO' | 'REELS';
     coverUrl?: string;
     isCarouselItem?: boolean;
+    // Instagram's "AI info" label. Only ever sent as true; absent otherwise.
+    isAiGenerated?: boolean;
   }
 ): Promise<MediaContainer> {
   const params = new URLSearchParams();
@@ -106,6 +108,9 @@ export async function createMediaContainer(
   }
   if (options.isCarouselItem) {
     params.append('is_carousel_item', 'true');
+  }
+  if (options.isAiGenerated === true) {
+    params.append('is_ai_generated', 'true');
   }
   params.append('access_token', accessToken);
 

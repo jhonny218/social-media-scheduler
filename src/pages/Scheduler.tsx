@@ -654,6 +654,8 @@ const Scheduler: React.FC = () => {
                 postType: ['feed', 'story', 'reel', 'carousel'].includes(editingPost.postType)
                   ? (editingPost.postType as 'feed' | 'story' | 'reel' | 'carousel')
                   : undefined,
+                // Edit and Duplicate keep Instagram's AI label (Duplicate spreads the post into editingPost).
+                isAiGenerated: editingPost.isAiGenerated === true,
               }
             : composerInitialDate
             ? { scheduledTime: composerInitialDate }

@@ -3,7 +3,7 @@ import { getCdnUrl } from '../config/bunny';
 import { ScheduledPost, PostInput, PostStatus, PostMedia, ReelCover } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const dbRowToPost = (row: any): ScheduledPost => ({
+export const dbRowToPost = (row: any): ScheduledPost => ({
   id: row.id,
   userId: row.user_id,
   platform: row.platform,
@@ -22,6 +22,7 @@ const dbRowToPost = (row: any): ScheduledPost => ({
   publishedAt: row.published_at || undefined,
   firstComment: row.first_comment || undefined,
   errorMessage: row.error_message || undefined,
+  isAiGenerated: row.is_ai_generated === true,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   // Pinterest-specific fields
@@ -233,6 +234,9 @@ export class PostsService {
       pin_board_id: input.pinBoardId || null,
       pin_link: input.pinLink || null,
       pin_alt_text: input.pinAltText || null,
+      // Only ever sent as true: the key stays out otherwise, so a database without
+      // migration 009 still takes ordinary posts.
+      ...(input.isAiGenerated === true ? { is_ai_generated: true } : {}),
       created_at: now,
       updated_at: now,
     };
@@ -307,6 +311,8 @@ export class PostsService {
     if (updates.pinBoardId !== undefined) updateData.pin_board_id = updates.pinBoardId || null;
     if (updates.pinLink !== undefined) updateData.pin_link = updates.pinLink || null;
     if (updates.pinAltText !== undefined) updateData.pin_alt_text = updates.pinAltText || null;
+    // Never false: an AI-made post stays marked (migration 009's trigger says the same).
+    if (updates.isAiGenerated === true) updateData.is_ai_generated = true;
 
     // Moving scheduled_time on a post that has already gone out (or is mid-flight)
     // only rewrites history: the publisher cron exclusively picks up rows with

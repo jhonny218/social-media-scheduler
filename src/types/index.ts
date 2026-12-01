@@ -155,6 +155,8 @@ export interface ScheduledPost {
   reelCover?: ReelCover;
   errorMessage?: string;
   isPinned?: boolean;
+  // Media made with AI: Instagram shows its "AI info" label. Once true, it stays true.
+  isAiGenerated?: boolean;
   createdAt: string;
   updatedAt: string;
   // Pinterest-specific fields
@@ -174,6 +176,7 @@ export interface PostInput {
   publishMethod: PublishMethod;
   firstComment?: string;
   reelCover?: ReelCover;
+  isAiGenerated?: boolean;
   // Pinterest-specific fields
   pinBoardId?: string;
   pinLink?: string;

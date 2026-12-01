@@ -30,6 +30,7 @@ interface ScheduledPost {
   status: string;
   first_comment?: string;
   reel_cover?: { url?: string; storagePath?: string };
+  is_ai_generated?: boolean;
 }
 
 serve(async (req) => {
@@ -186,6 +187,7 @@ serve(async (req) => {
             caption: scheduledPost.caption,
             mediaType: 'REELS',
             coverUrl,
+            isAiGenerated: scheduledPost.is_ai_generated === true,
           }
         );
 
@@ -216,6 +218,7 @@ serve(async (req) => {
             // surfaces it as a reel. Carousel video children still use VIDEO — do
             // not change those.
             mediaType: isVideo ? 'REELS' : 'IMAGE',
+            isAiGenerated: scheduledPost.is_ai_generated === true,
           }
         );
 
