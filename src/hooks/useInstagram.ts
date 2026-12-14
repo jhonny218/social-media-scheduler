@@ -25,6 +25,7 @@ interface UseInstagramReturn {
   disconnectAccount: (accountId: string) => Promise<void>;
   getAuthUrl: () => string;
   refreshAccounts: () => void;
+  renewToken: (accountId: string) => Promise<string>;
   fetchInstagramProfile: (igUserId: string, accessToken: string) => Promise<InstagramProfile>;
 }
 
@@ -314,6 +315,35 @@ export const useInstagram = (): UseInstagramReturn => {
     fetchAccounts();
   }, [fetchAccounts]);
 
+  // Renew an account's Instagram token now (the daily job does the same ~20 days before expiry).
+  // Resolves with the new expiry; rejects with Instagram's own reason when it refuses.
+  const renewToken = useCallback(async (accountId: string): Promise<string> => {
+    if (!user?.id) {
+      throw new Error('User must be authenticated');
+    }
+
+    const { data, error: funcError } = await supabase.functions.invoke('refresh-instagram-token', {
+      body: { accountId },
+    });
+
+    if (funcError || !data?.success) {
+      // A non-2xx answer arrives as funcError; its body still carries the function's error message.
+      let reason: string | undefined = data?.error;
+      const context = (funcError as { context?: { json?: () => Promise<{ error?: string }> } } | null)?.context;
+      if (!reason && context?.json) {
+        try {
+          reason = (await context.json())?.error;
+        } catch {
+          // body was not JSON
+        }
+      }
+      throw new Error(reason || funcError?.message || 'Failed to renew token');
+    }
+
+    await fetchAccounts();
+    return data.data?.expiresAt as string;
+  }, [user?.id, fetchAccounts]);
+
   return {
     accounts,
     loading,
@@ -323,6 +353,7 @@ export const useInstagram = (): UseInstagramReturn => {
     disconnectAccount,
     getAuthUrl,
     refreshAccounts,
+    renewToken,
     fetchInstagramProfile,
   };
 };
