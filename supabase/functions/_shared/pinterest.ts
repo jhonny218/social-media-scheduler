@@ -330,10 +330,12 @@ export async function createVideoPin(
 }
 
 /**
- * Upload video to Pinterest (for video pins)
- * Returns a media_id that can be used in createVideoPin
+ * Register a video with Pinterest and upload the file, without waiting for processing.
+ * Returns the media_id that createVideoPin takes once getVideoStatus reports 'succeeded'.
+ * The scheduled publisher saves this id on the post and checks it on later runs, so no
+ * single run waits on Pinterest's processing (a run is cut off at about 150 seconds).
  */
-export async function uploadVideo(
+export async function startVideoUpload(
   accessToken: string,
   options: {
     videoUrl: string;
@@ -411,35 +413,52 @@ export async function uploadVideo(
     throw new Error(`Failed to upload video (status ${uploadResponse.status}, ${xmlErrorCode(uploadError)})`);
   }
 
-  // Step 3: Wait for processing
-  // Pinterest processes videos asynchronously
-  // We should poll the media status endpoint
+  return { mediaId };
+}
+
+/**
+ * One check of a registered video: 'registered', 'processing', 'succeeded' or 'failed'.
+ * An unreadable answer counts as still processing, so the next check decides.
+ */
+export async function getVideoStatus(accessToken: string, mediaId: string): Promise<string> {
+  const statusResponse = await fetchSafe(`${PINTEREST_API_BASE}/media/${mediaId}`, {
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+    },
+  });
+
+  const statusText = await statusResponse.text();
+  try {
+    const statusData = JSON.parse(statusText);
+    console.log(`Video status: HTTP ${statusResponse.status}, status ${statusData.status}`);
+    return typeof statusData.status === 'string' ? statusData.status : 'processing';
+  } catch {
+    console.log(`Video status: HTTP ${statusResponse.status}, unreadable body`);
+    return 'processing';
+  }
+}
+
+/**
+ * Upload video to Pinterest and wait for processing (up to 5 minutes), in one call.
+ * Used by publish-pinterest-post. The scheduled publisher uses startVideoUpload and
+ * getVideoStatus across runs instead.
+ */
+export async function uploadVideo(
+  accessToken: string,
+  options: {
+    videoUrl: string;
+  }
+): Promise<{ mediaId: string }> {
+  const { mediaId } = await startVideoUpload(accessToken, options);
+
   let status = 'processing';
   let attempts = 0;
   const maxAttempts = 60; // 5 minutes max wait
 
-  while (status === 'processing' && attempts < maxAttempts) {
+  while ((status === 'processing' || status === 'registered') && attempts < maxAttempts) {
     await new Promise(resolve => setTimeout(resolve, 5000)); // Wait 5 seconds
     attempts++;
-
-    const statusResponse = await fetchSafe(`${PINTEREST_API_BASE}/media/${mediaId}`, {
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-      },
-    });
-
-    const statusText = await statusResponse.text();
-
-    let statusData;
-    try {
-      statusData = JSON.parse(statusText);
-    } catch {
-      console.log(`Video status check ${attempts}: HTTP ${statusResponse.status}, unreadable body`);
-      continue;
-    }
-
-    status = statusData.status;
-    console.log(`Video status check ${attempts}: HTTP ${statusResponse.status}, status ${status}`);
+    status = await getVideoStatus(accessToken, mediaId);
 
     if (status === 'failed') {
       throw new Error('Video processing failed');
