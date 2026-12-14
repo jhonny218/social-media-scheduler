@@ -30,6 +30,7 @@ import {
   Key as KeyIcon,
   CheckCircle as ConnectedIcon,
   Error as ErrorIcon,
+  Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -44,7 +45,8 @@ const AccountConnect: React.FC = () => {
     getAuthUrl,
     disconnectAccount,
     connectAccount,
-    connectWithToken
+    connectWithToken,
+    renewToken
   } = useInstagram();
 
   const [disconnectDialog, setDisconnectDialog] = useState<{
@@ -52,6 +54,7 @@ const AccountConnect: React.FC = () => {
     account: InstagramAccount | null;
   }>({ open: false, account: null });
   const [disconnecting, setDisconnecting] = useState(false);
+  const [renewingId, setRenewingId] = useState<string | null>(null);
 
   // Manual token connection dialog state
   const [tokenDialog, setTokenDialog] = useState(false);
@@ -154,6 +157,20 @@ const AccountConnect: React.FC = () => {
       toast.error('Failed to disconnect account');
     } finally {
       setDisconnecting(false);
+    }
+  };
+
+  // Backup for the daily renewal job: renew this account's token now
+  const handleRenewToken = async (account: InstagramAccount) => {
+    setRenewingId(account.id);
+    try {
+      const expiresAt = await renewToken(account.id);
+      toast.success(`Token renewed for @${account.username}, now expires ${formatExpiry(expiresAt)}`);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Failed to renew token';
+      toast.error(`Couldn't renew @${account.username}: ${reason}`);
+    } finally {
+      setRenewingId(null);
     }
   };
 
@@ -296,6 +313,7 @@ const AccountConnect: React.FC = () => {
                     border: '1px solid',
                     borderColor: 'divider',
                     borderRadius: 2,
+                    pr: 24, // room for the Renew token button and the delete icon
                     mb: 1,
                     '&:last-child': { mb: 0 },
                   }}
@@ -359,6 +377,19 @@ const AccountConnect: React.FC = () => {
                     }
                   />
                   <ListItemSecondaryAction>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={renewingId === account.id ? <CircularProgress size={14} /> : <RefreshIcon />}
+                      onClick={() => handleRenewToken(account)}
+                      disabled={renewingId !== null || tokenStatus === 'expired'}
+                      title={tokenStatus === 'expired'
+                        ? 'An expired token cannot be renewed: connect with a new token'
+                        : 'Renew this token for another 60 days'}
+                      sx={{ mr: 2 }}
+                    >
+                      Renew token
+                    </Button>
                     <IconButton
                       edge="end"
                       onClick={() => handleDisconnectClick(account)}

@@ -363,22 +363,26 @@ export async function postComment(
   return { id: data.id };
 }
 
-// Refresh long-lived access token
+// Instagram Login's own renewal endpoint. It takes no app id or secret and is not versioned.
+export const INSTAGRAM_REFRESH_URL = 'https://graph.instagram.com/refresh_access_token';
+
+// Renew a long-lived Instagram Login token (IGAA…) for another 60 days.
+// Instagram renews a token only once it is at least 24 hours old and before it expires.
+// Not the Facebook Login exchange (grant_type=fb_exchange_token): Instagram rejects that
+// for these tokens, which is why every renewal failed until 2026-12-14.
 export async function refreshLongLivedToken(
   accessToken: string
 ): Promise<{ accessToken: string; expiresIn: number }> {
-  const response = await fetchSafe(
-    `${INSTAGRAM_GRAPH_API}/oauth/access_token?` +
-      `grant_type=fb_exchange_token&` +
-      `client_id=${Deno.env.get('FACEBOOK_APP_ID')}&` +
-      `client_secret=${Deno.env.get('FACEBOOK_APP_SECRET')}&` +
-      `fb_exchange_token=${accessToken}`
-  );
+  const params = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: accessToken });
+  const response = await fetchSafe(`${INSTAGRAM_REFRESH_URL}?${params.toString()}`);
 
   const data = await response.json();
 
   if (data.error) {
     throw new Error(data.error.message || 'Failed to refresh token');
+  }
+  if (!data.access_token) {
+    throw new Error('Instagram returned no new token');
   }
 
   return {
