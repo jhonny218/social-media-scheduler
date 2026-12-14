@@ -22,9 +22,11 @@ import {
 import {
   createPin,
   createVideoPin,
-  uploadVideo,
+  startVideoUpload,
+  getVideoStatus,
   refreshAccessToken as refreshPinterestToken,
 } from '../_shared/pinterest.ts';
+import { clearUploadMark, hasUploadMark, markUploaded, nextStep, type PinterestUploadMark } from '../_shared/pinterestVideo.ts';
 
 interface PostMedia {
   id: string;
@@ -34,6 +36,9 @@ interface PostMedia {
   order: number;
   thumbnailUrl?: string;
   thumbnailStoragePath?: string;
+  // Set while a Pinterest video is processing (_shared/pinterestVideo.ts).
+  pinterestMediaId?: string;
+  pinterestUploadedAt?: string;
 }
 
 interface ReelCover {
@@ -457,8 +462,18 @@ async function publishPinterestPost(
   post: ScheduledPost,
   account: PinterestAccount,
   board: PinterestBoard
-): Promise<{ success: boolean; error?: string; platformPostId?: string; permalink?: string }> {
+): Promise<{ success: boolean; pending?: boolean; error?: string; platformPostId?: string; permalink?: string }> {
   // The post is already claimed (status 'publishing') by the main loop (#49, #51).
+  // Back to 'scheduled' for the next run, only while this run still holds the claim.
+  const requeue = async (media: PostMedia[]) => {
+    const { error } = await supabaseAdmin
+      .from('sch_scheduled_posts')
+      .update({ status: 'scheduled', media, updated_at: new Date().toISOString() })
+      .eq('id', post.id)
+      .eq('status', 'publishing');
+    if (error) throw new Error(`Could not save the video's progress: ${error.message}`);
+  };
+
   try {
     // Get CDN URLs for media
     const { mediaWithUrls } = getMediaWithUrls(post);
@@ -473,11 +488,25 @@ async function publishPinterestPost(
     let permalink: string | undefined;
 
     if (primaryMedia.type === 'video') {
-      // For video pins, upload video first
-      console.log('Uploading video to Pinterest...');
-      const { mediaId } = await uploadVideo(account.access_token, {
-        videoUrl: primaryMedia.url,
-      });
+      // In steps across runs (_shared/pinterestVideo.ts): no run waits on Pinterest's processing.
+      if (!hasUploadMark(post.media as PinterestUploadMark[])) {
+        console.log('Uploading video to Pinterest...');
+        const { mediaId } = await startVideoUpload(account.access_token, {
+          videoUrl: primaryMedia.url,
+        });
+        await requeue(markUploaded(post.media, mediaId, new Date().toISOString()));
+        console.log(`Video uploaded for post ${post.id}; the next runs check its processing`);
+        return { success: false, pending: true };
+      }
+
+      const mediaId = post.media[0].pinterestMediaId as string;
+      const status = await getVideoStatus(account.access_token, mediaId);
+      const next = nextStep(status, post.media[0].pinterestUploadedAt);
+      if (next.step === 'fail') throw new Error(next.error);
+      if (next.step === 'wait') {
+        await requeue(post.media);
+        return { success: false, pending: true };
+      }
 
       console.log('Creating video pin...');
       const result = await createVideoPin(account.access_token, {
@@ -510,6 +539,7 @@ async function publishPinterestPost(
       .from('sch_scheduled_posts')
       .update({
         status: 'published',
+        media: clearUploadMark(post.media),
         platform_post_id: platformPostId,
         permalink: permalink || null,
         published_at: new Date().toISOString(),
@@ -522,11 +552,12 @@ async function publishPinterestPost(
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     console.error(`Failed to publish Pinterest post ${post.id}:`, errorMessage);
 
-    // Update post as failed
+    // Update post as failed; drop any upload mark so a retry uploads the video again
     await supabaseAdmin
       .from('sch_scheduled_posts')
       .update({
         status: 'failed',
+        media: clearUploadMark(post.media),
         error_message: errorMessage,
         updated_at: new Date().toISOString(),
       })
@@ -582,7 +613,7 @@ serve(async (req: Request) => {
 
     console.log(`Found ${duePosts.length} posts due for publishing`);
 
-    const results: Array<{ postId: string; success: boolean; skipped?: boolean; error?: string }> = [];
+    const results: Array<{ postId: string; success: boolean; skipped?: boolean; pending?: boolean; error?: string }> = [];
 
     for (const post of duePosts as ScheduledPost[]) {
       const platform = post.platform || 'instagram'; // Default to Instagram for backwards compatibility
@@ -790,13 +821,15 @@ serve(async (req: Request) => {
 
     const successful = results.filter((r) => r.success).length;
     const skipped = results.filter((r) => r.skipped).length;
-    const failed = results.filter((r) => !r.success && !r.skipped).length;
+    const pending = results.filter((r) => r.pending).length;
+    const failed = results.filter((r) => !r.success && !r.skipped && !r.pending).length;
 
     return new Response(
       JSON.stringify({
         message: `Processed ${results.length} posts`,
         successful,
         skipped,
+        pending,
         failed,
         results,
       }),
